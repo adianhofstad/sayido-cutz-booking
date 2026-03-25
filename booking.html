@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOCUTZZ – Booking Dashboard</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico?v=2">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+:root{--navy:#1e2d4d;--cream:#f5f0e8;--cream-light:#faf7f2;--white:#fff;--red:#e54545;--green:#2d8a56;--text:#1a1a1a;--text-m:#6b6560;--font:'Outfit',system-ui,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font);background:var(--cream);color:var(--text);min-height:100vh}
+
+.top{background:var(--navy);padding:1rem 2rem;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:10}
+.top h1{color:var(--cream);font-size:1.1rem;font-weight:600;display:flex;align-items:center;gap:.6rem}
+.top img{height:32px;border-radius:6px}
+.top a{color:rgba(245,240,232,.5);text-decoration:none;font-size:.8rem;transition:color .3s}
+.top a:hover{color:var(--cream)}
+
+.dash{max-width:1000px;margin:2rem auto;padding:0 1.5rem}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:2rem}
+.stat-card{background:var(--white);border-radius:12px;padding:1.5rem;border:1px solid rgba(30,45,77,.05)}
+.stat-card .num{font-size:2rem;font-weight:700;color:var(--navy)}
+.stat-card .label{font-size:.8rem;color:var(--text-m);margin-top:.2rem}
+
+.filters{display:flex;gap:.8rem;margin-bottom:1.5rem;flex-wrap:wrap;align-items:center}
+.filters select,.filters input{padding:.55rem .8rem;border:1px solid rgba(30,45,77,.1);border-radius:8px;font-family:var(--font);font-size:.85rem;background:var(--white);outline:none}
+.filters select:focus,.filters input:focus{border-color:var(--navy)}
+
+.table-wrap{background:var(--white);border-radius:12px;overflow:hidden;border:1px solid rgba(30,45,77,.05)}
+table{width:100%;border-collapse:collapse}
+th{background:var(--navy);color:var(--cream);font-size:.75rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:.8rem 1rem;text-align:left}
+td{padding:.8rem 1rem;border-bottom:1px solid rgba(30,45,77,.04);font-size:.88rem}
+tr:last-child td{border:none}
+tr:hover td{background:rgba(30,45,77,.015)}
+.badge{display:inline-block;padding:.2rem .6rem;border-radius:100px;font-size:.7rem;font-weight:600}
+.badge-upcoming{background:rgba(45,138,86,.1);color:var(--green)}
+.badge-past{background:rgba(107,101,96,.1);color:var(--text-m)}
+.badge-today{background:rgba(30,45,77,.1);color:var(--navy)}
+.btn-cancel{background:rgba(229,69,69,.08);border:1px solid rgba(229,69,69,.15);color:var(--red);cursor:pointer;font-size:.75rem;font-weight:600;padding:.4rem .8rem;border-radius:6px;font-family:var(--font);transition:background .3s,border-color .3s}
+.btn-cancel:hover{background:rgba(229,69,69,.15);border-color:rgba(229,69,69,.3)}
+
+.empty{text-align:center;padding:3rem;color:var(--text-m)}
+
+@media(max-width:640px){
+.stats{grid-template-columns:1fr}
+.table-wrap{overflow-x:auto}
+table{min-width:600px}
+.dash{padding:0 1rem}
+}
+    </style>
+</head>
+<body>
+
+<div class="top">
+    <h1><img src="images/logo.png" alt="">Booking Dashboard</h1>
+</div>
+
+<div class="dash">
+    <div class="stats">
+        <div class="stat-card"><div class="num" id="statTotal">0</div><div class="label">Totalt bookinger</div></div>
+        <div class="stat-card"><div class="num" id="statToday">0</div><div class="label">I dag</div></div>
+        <div class="stat-card"><div class="num" id="statUpcoming">0</div><div class="label">Kommende</div></div>
+    </div>
+
+    <div class="filters">
+        <input type="date" id="filterDate" onchange="render()">
+        <select id="filterService" onchange="render()">
+            <option value="">Alle tjenester</option>
+            <option>Voksenklipp</option>
+            <option>Barneklipp</option>
+            <option>Skjegg Klipp</option>
+            <option>Hairline</option>
+        </select>
+        <button onclick="loadBookings()" style="padding:.55rem 1rem;background:var(--navy);color:var(--cream);border:none;border-radius:8px;font-family:var(--font);cursor:pointer;font-size:.85rem">Oppdater</button>
+        <span id="lastUpdate" style="font-size:.75rem;color:var(--text-m);margin-left:auto">Oppdateres automatisk</span>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Status</th><th>Dato</th><th>Tid</th><th>Tjeneste</th><th>Kunde</th><th>Telefon</th><th></th></tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+const API='https://sayido.adian.digify.no/api.php';
+const dayN=['Søn','Man','Tir','Ons','Tor','Fre','Lør'];
+let bookings=[];
+
+const ADMIN_KEY='socutzz-admin-2024';
+async function loadBookings(){
+    try{
+        const r=await fetch(API,{headers:{'X-Admin-Key':ADMIN_KEY}});
+        bookings=await r.json();
+        render();
+        const now=new Date();
+        const t=now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0')+':'+now.getSeconds().toString().padStart(2,'0');
+        document.getElementById('lastUpdate').textContent='Sist oppdatert: '+t;
+    }catch(e){document.getElementById('tbody').innerHTML='<tr><td colspan="7" class="empty">Kunne ikke laste bookinger</td></tr>';}
+}
+
+// Auto-refresh hvert 15. sekund
+setInterval(loadBookings, 15000);
+
+function render(){
+    const dateF=document.getElementById('filterDate').value;
+    const svcF=document.getElementById('filterService').value;
+    const today=new Date().toISOString().split('T')[0];
+
+    let filtered=bookings.filter(b=>{
+        if(dateF&&b.date!==dateF)return false;
+        if(svcF&&b.service!==svcF)return false;
+        return true;
+    });
+
+    filtered.sort((a,b)=>{
+        if(a.date!==b.date)return a.date>b.date?1:-1;
+        return a.time>b.time?1:-1;
+    });
+
+    // Stats
+    document.getElementById('statTotal').textContent=bookings.length;
+    document.getElementById('statToday').textContent=bookings.filter(b=>b.date===today).length;
+    document.getElementById('statUpcoming').textContent=bookings.filter(b=>b.date>=today).length;
+
+    const tbody=document.getElementById('tbody');
+    if(!filtered.length){
+        tbody.innerHTML='<tr><td colspan="7" class="empty">Ingen bookinger funnet</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML=filtered.map(b=>{
+        const d=new Date(b.date+'T00:00:00');
+        const dayStr=dayN[d.getDay()]+' '+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear();
+        let status,badge;
+        if(b.date===today){status='I dag';badge='badge-today';}
+        else if(b.date>today){status='Kommende';badge='badge-upcoming';}
+        else{status='Utført';badge='badge-past';}
+        return `<tr>
+            <td><span class="badge ${badge}">${status}</span></td>
+            <td>${dayStr}</td>
+            <td><strong>${b.time}</strong></td>
+            <td>${b.service}</td>
+            <td>${b.name}</td>
+            <td>${b.phone}</td>
+            <td><button class="btn-cancel" onclick="cancelBooking('${b.id}','${b.name}','${b.date}','${b.time}','${b.service}','${b.phone}')">Avbestill</button></td>
+        </tr>`;
+    }).join('');
+}
+
+function cancelBooking(id, name, date, time, service, phone) {
+    const d = new Date(date+'T00:00:00');
+    const dayStr = dayN[d.getDay()]+' '+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear();
+
+    const msg = 'Er du sikker på at du vil avbestille denne timen?\n\n' +
+        'Kunde: ' + name + '\n' +
+        'Tjeneste: ' + service + '\n' +
+        'Dato: ' + dayStr + '\n' +
+        'Tid: ' + time + '\n' +
+        'Telefon: ' + phone + '\n\n' +
+        'Husk å gi kunden beskjed om avbestillingen!';
+
+    if (!confirm(msg)) return;
+    doDelete(id);
+}
+
+async function doDelete(id){
+    await fetch(API,{method:'DELETE',headers:{'Content-Type':'application/json','X-Admin-Key':ADMIN_KEY},body:JSON.stringify({id})});
+    loadBookings();
+}
+
+loadBookings();
+</script>
+</body>
+</html>
